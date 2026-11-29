@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Portable counterpart to .claude/settings.json. OpenCode allows by default,
+  // so these rules keep the same two hard denies and the wrapper's allowlist
+  // available if a stricter global policy is added later. Rules are ordered and
+  // the last match wins; shell resources are raw command text, so `~` is not
+  // expanded here.
+  "permissions": [
+    { "action": "shell", "resource": "./bin/pwnloop *", "effect": "allow" },
+    { "action": "shell", "resource": "bin/pwnloop *", "effect": "allow" },
+    { "action": "shell", "resource": "docker exec *", "effect": "allow" },
+    { "action": "shell", "resource": "docker start pwnloop-box", "effect": "allow" },
+    { "action": "shell", "resource": "docker ps *", "effect": "allow" },
+
+    { "action": "shell", "resource": "docker rm *", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "deny" }
+  ]
+}

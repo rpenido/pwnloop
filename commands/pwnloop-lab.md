@@ -1,6 +1,7 @@
 ---
 description: Run or resume an autonomous multi-host campaign (HTB Pro Lab, AD range). Usage: /pwnloop-lab <entry-ip-or-cidr> — pass the entry point only, not the lab's name. /pwnloop-lab resume continues the current one.
 argument-hint: <entry-ip|entry-cidr> | resume
+agent: build
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Task, TaskCreate, TaskUpdate, WebSearch, WebFetch
 ---
 

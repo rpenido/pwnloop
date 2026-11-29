@@ -1,21 +1,36 @@
 #!/usr/bin/env bash
-# Link the skill and slash command into ~/.claude so Claude Code picks them up,
-# then build the Kali container.
+# Link the skills and commands into the agent harnesses on this machine, then
+# build the Kali container. Claude Code and OpenCode share the same canonical
+# files; each harness reads its own config directory.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+OPENCODE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 
-mkdir -p "$CLAUDE_DIR/skills" "$CLAUDE_DIR/commands"
+link_tree() {
+  local root="$1" label="$2"
+  mkdir -p "$root/skills" "$root/commands"
+  ln -sfn "$REPO/skills/pwnloop"          "$root/skills/pwnloop"
+  ln -sfn "$REPO/skills/pwnloop-lab"      "$root/skills/pwnloop-lab"
+  ln -sfn "$REPO/commands/pwnloop.md"     "$root/commands/pwnloop.md"
+  ln -sfn "$REPO/commands/pwnloop-lab.md" "$root/commands/pwnloop-lab.md"
+  echo "linked $label -> $root"
+}
 
-ln -sfn "$REPO/skills/pwnloop"          "$CLAUDE_DIR/skills/pwnloop"
-ln -sfn "$REPO/skills/pwnloop-lab"      "$CLAUDE_DIR/skills/pwnloop-lab"
-ln -sfn "$REPO/commands/pwnloop.md"     "$CLAUDE_DIR/commands/pwnloop.md"
-ln -sfn "$REPO/commands/pwnloop-lab.md" "$CLAUDE_DIR/commands/pwnloop-lab.md"
-echo "linked skill  -> $CLAUDE_DIR/skills/pwnloop"
-echo "linked skill  -> $CLAUDE_DIR/skills/pwnloop-lab"
-echo "linked command-> $CLAUDE_DIR/commands/pwnloop.md"
-echo "linked command-> $CLAUDE_DIR/commands/pwnloop-lab.md"
+link_tree "$CLAUDE_DIR"   "Claude Code"
+link_tree "$OPENCODE_DIR" "OpenCode"
+
+# The skills call ~/pwnloop/bin/pwnloop by absolute path. Keep that true wherever
+# the clone actually lives, but never replace a real directory.
+if [ "$REPO" = "$HOME/pwnloop" ]; then
+  :
+elif [ -e "$HOME/pwnloop" ] && [ ! -L "$HOME/pwnloop" ]; then
+  echo "note: $HOME/pwnloop exists and is not a symlink; the skills call that path" >&2
+else
+  ln -sfn "$REPO" "$HOME/pwnloop"
+  echo "linked workspace -> $HOME/pwnloop"
+fi
 
 mkdir -p "$REPO/engagements" "$REPO/campaigns" "$REPO/vpn"
 
@@ -51,12 +66,14 @@ fi
 cat <<EOF
 
 Next:
-  1. TRUST THE WORKSPACE — required, or every command prompts for permission:
+  1. Claude Code only: trust the workspace once, or every command prompts:
        cd $REPO && claude     (accept the dialog, then exit)
+     OpenCode needs no trust step; its permissions come from opencode.jsonc.
   2. download your lab .ovpn and drop it in $REPO/vpn/
   3. $REPO/bin/pwnloop vpn <file.ovpn>
   4. $REPO/bin/pwnloop vpn-status      (expect an inet address on tun0)
-  5. cd $REPO && claude   →  /pwnloop <target-ip> <machine-name>
+  5. cd $REPO && claude     ->  /pwnloop <target-ip>
+     cd $REPO && opencode   ->  /pwnloop <target-ip>
 
   The VPN runs inside the container and dies with it: after 'pwnloop down' or a
   rebuild, reconnect with 'pwnloop vpn <file.ovpn>'.

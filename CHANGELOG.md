@@ -20,6 +20,29 @@ Engagements are expected to change the methodology (see `memory/patterns.md`),
 so minor releases are the normal cadence. An entry that says only "ran a box"
 does not belong here — what belongs is what the run *changed*.
 
+## [Unreleased]
+
+Portability: OpenCode support, and containers built for the host architecture.
+
+- Skills load from the existing `skills/` tree under both harnesses. OpenCode
+  already reads `~/.claude/skills` and `.claude/skills`; `install.sh` now links
+  into `~/.config/opencode/skills` explicitly as well.
+- Commands are linked into `~/.config/opencode/commands`, and
+  `.opencode/commands/` carries project-local symlinks. The same bodies work in
+  both harnesses: `$ARGUMENTS` is identical and OpenCode ignores Claude-only
+  frontmatter. `agent: build` was added so a run is not read-only under a `plan`
+  default agent.
+- `opencode.jsonc` mirrors the two hard denies from `.claude/settings.json` and
+  keeps the wrapper allowlisted.
+- `CLAUDE.md` renamed to `AGENTS.md`, with `CLAUDE.md` kept as a symlink, so
+  harnesses that read `AGENTS.md` natively get the scope contract as well.
+- `bin/pwnloop` builds and runs for the host architecture instead of a
+  hardcoded `linux/arm64`; the Dockerfile selects the ligolo proxy and kerbrute
+  binary for the image architecture, and `pwnloop backup` falls back to
+  `sha256sum` on Linux.
+- README: harness support, Linux requirements and an OpenCode troubleshooting
+  row.
+
 ## [1.25.1] — 2026-11-21
 
 Documentation fix: record the confirmed difficulty rating of nine machines whose

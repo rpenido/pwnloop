@@ -1,4 +1,4 @@
-# HTB lab box — Kali rolling, native arm64 under OrbStack.
+# HTB lab box - Kali rolling, built for the host's native architecture.
 FROM kalilinux/kali-rolling
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TERM=xterm-256color
 
 # Package list is installed as one apt transaction; on failure we retry package
-# by package so a single unavailable arm64 build does not sink the whole image.
+# by package so a single unavailable package build does not sink the whole image.
 # The glob picks up packages.local.txt when it exists and is a no-op when it
 # does not, so an operator's own list never has to be merged into ours.
 COPY packages*.txt /tmp/
@@ -38,9 +38,13 @@ RUN mkdir -p /opt/static && cd /opt/static && \
 # way a campaign stalls is landing on a Windows host with nothing to run on it.
 COPY fetch-release.sh /usr/local/bin/fetch-release
 RUN chmod +x /usr/local/bin/fetch-release && \
+    # The image architecture, so the proxy matches the box it runs on. amd64 and
+    # arm64 are both published by ligolo; the target-side agents are listed per
+    # platform below and are independent of the host.
+    ARCH="$(dpkg --print-architecture)" && \
     mkdir -p /opt/static/windows && \
     # ligolo-ng: TUN-based pivot. The proxy runs here, agents run on targets.
-    fetch-release nicocha30/ligolo-ng 'proxy.*linux_arm64'   /opt/static         'ligolo-ng|proxy' ; \
+    fetch-release nicocha30/ligolo-ng "proxy.*linux_${ARCH}"  /opt/static         'ligolo-ng|proxy' ; \
     fetch-release nicocha30/ligolo-ng 'agent.*linux_amd64'   /opt/static         'ligolo-ng|agent' ; \
     fetch-release nicocha30/ligolo-ng 'agent.*windows_amd64' /opt/static/windows 'agent.*\.exe' ; \
     # Windows AD toolkit — precompiled, so no build chain is needed mid-run.
@@ -82,12 +86,25 @@ RUN pipx install certipy-ad     || echo "certipy-ad"      >> /opt/skipped-packag
     pipx install git-dumper     || echo "git-dumper"      >> /opt/skipped-packages.txt ; \
     pipx install ldapdomaindump || echo "ldapdomaindump"  >> /opt/skipped-packages.txt
 
-# kerbrute ships no linux/arm64 release, so build it natively from source (works
-# on both arm64 and amd64). Go is left in the image for building other tools.
-RUN apt-get update && apt-get install -y --no-install-recommends golang-go && \
-    GOBIN=/usr/local/bin GOPATH=/root/go GOFLAGS=-buildvcs=false \
-      go install github.com/ropnop/kerbrute@latest || \
-      echo "kerbrute" >> /opt/skipped-packages.txt ; \
+# Go is kept in the image for building other tools, independently of kerbrute.
+RUN apt-get update && apt-get install -y --no-install-recommends golang-go || \
+      echo "golang-go" >> /opt/skipped-packages.txt ; \
+    rm -rf /var/lib/apt/lists/*
+
+# kerbrute has no linux/arm64 release: amd64 uses the published binary, and any
+# other architecture builds from source. Renaming it is what makes it present
+# under the name the references call.
+RUN ARCH="$(dpkg --print-architecture)" && \
+    if [ "$ARCH" = "amd64" ]; then \
+      fetch-release ropnop/kerbrute 'kerbrute_linux_amd64$' /usr/local/bin ; \
+      [ -f /usr/local/bin/kerbrute_linux_amd64 ] && \
+        mv -f /usr/local/bin/kerbrute_linux_amd64 /usr/local/bin/kerbrute ; \
+    fi ; \
+    if [ ! -x /usr/local/bin/kerbrute ]; then \
+      GOBIN=/usr/local/bin GOPATH=/root/go GOFLAGS=-buildvcs=false \
+        go install github.com/ropnop/kerbrute@latest || \
+        echo "kerbrute" >> /opt/skipped-packages.txt ; \
+    fi ; \
     rm -rf /root/.cache/go-build /var/lib/apt/lists/*
 
 RUN mkdir -p /engagements /campaigns /vpn && \

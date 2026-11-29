@@ -1,6 +1,7 @@
 ---
 description: Run an autonomous engagement against a lab machine (HTB/THM). Usage: /pwnloop <ip> — pass the address only, not the machine's name.
 argument-hint: <ip>
+agent: build
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, TaskCreate, TaskUpdate, WebSearch, WebFetch
 ---
 

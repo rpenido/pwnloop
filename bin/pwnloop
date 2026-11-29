@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pwnloop — thin wrapper around the Kali lab container.
 #
-# START A RUN — in Claude Code, from this directory
+# START A RUN - in Claude Code or OpenCode, from this directory
 #   /pwnloop <ip>              own one machine: recon to root, report, cleanup
 #   /pwnloop-lab <entry>       run a multi-host campaign from an IP or a CIDR
 #   /pwnloop-lab resume        continue the current campaign in a new session
@@ -40,6 +40,14 @@ LAB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="pwnloop:latest"
 NAME="pwnloop-box"
 
+# Build and run for the host architecture. One value for both, so they can never
+# disagree; the Dockerfile picks its release assets from the image architecture.
+case "$(uname -m)" in
+  x86_64)          PLATFORM="linux/amd64" ;;
+  aarch64|arm64)   PLATFORM="linux/arm64" ;;
+  *)               PLATFORM="linux/$(uname -m)" ;;
+esac
+
 # Print the header comment block only — stop at the first non-comment line. The
 # comment is the single source: a help text written separately drifts from it.
 usage() { awk 'NR>1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
@@ -52,7 +60,7 @@ running() { [ "$(docker container inspect -f '{{.State.Running}}' "$NAME" 2>/dev
 exists()  { docker container inspect "$NAME" >/dev/null 2>&1; }
 
 cmd_build() {
-  docker build --platform linux/arm64 -t "$IMAGE" "$LAB_DIR/docker"
+  docker build --platform "$PLATFORM" -t "$IMAGE" "$LAB_DIR/docker"
 }
 
 cmd_up() {
@@ -68,7 +76,7 @@ cmd_up() {
   else
     mkdir -p "$LAB_DIR/engagements" "$LAB_DIR/campaigns" "$LAB_DIR/vpn"
     docker run -d --name "$NAME" \
-      --platform linux/arm64 \
+      --platform "$PLATFORM" \
       --cap-add=NET_ADMIN \
       --device /dev/net/tun \
       --dns 1.1.1.1 \
@@ -164,7 +172,12 @@ cmd_backup() {
 
   # openssl enc gives confidentiality but no integrity, so the plaintext digest
   # is kept beside the archive: it is what tells you a restore is intact.
-  shasum -a 256 "$out" | awk '{print $1}' > "$out.sha256"
+  # sha256sum is the Linux default; shasum covers macOS.
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$out" | awk '{print $1}' > "$out.sha256"
+  else
+    shasum -a 256 "$out" | awk '{print $1}' > "$out.sha256"
+  fi
 
   echo "encrypting (passphrase is asked twice, and cannot be recovered):"
   "$ssl" enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$out" -out "$out.enc" || {
@@ -180,7 +193,11 @@ cmd_backup() {
   echo
   echo "restore:"
   echo "  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in $(basename "$out").enc -out restored.tar.gz"
-  echo "  shasum -a 256 -c <(echo \"\$(cat $(basename "$out").sha256)  restored.tar.gz\")"
+  if command -v sha256sum >/dev/null 2>&1; then
+    echo "  sha256sum -c <(echo \"\$(cat $(basename "$out").sha256)  restored.tar.gz\")"
+  else
+    echo "  shasum -a 256 -c <(echo \"\$(cat $(basename "$out").sha256)  restored.tar.gz\")"
+  fi
   echo "  tar xzf restored.tar.gz"
 }
 

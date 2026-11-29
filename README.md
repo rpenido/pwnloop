@@ -17,10 +17,10 @@
 [![release](https://img.shields.io/github/v/release/euriconicacio/pwnloop?label=version&color=e06c5a)](https://github.com/euriconicacio/pwnloop/releases)
 [![license](https://img.shields.io/github/license/euriconicacio/pwnloop?color=8a8a8a)](LICENSE)
 
-An autonomous lab engagement kit for Claude Code: a disposable Kali container,
-the skills that drive it, and slash commands that turn "here is an IP" into a
-full recon → foothold → privilege-escalation → cleanup → report run you can
-watch happen.
+An autonomous lab engagement kit for Claude Code and OpenCode: a disposable
+Kali container, the skills that drive it, and slash commands that turn "here is
+an IP" into a full recon → foothold → privilege-escalation → cleanup → report
+run you can watch happen.
 
 It works at two scales. **One machine** — `/pwnloop <ip>` — is the original loop
 and is unchanged. **A whole network** — `/pwnloop-lab <entry>`, since v1.7.0 — is
@@ -154,9 +154,11 @@ Everything that would constitute a solution stays on the machine that ran it.
 
 ## Requirements
 
-- **Docker** — OrbStack, Docker Desktop or Colima. The image is built for the
-  host's native architecture; on Apple Silicon it is arm64 with no emulation.
-- **Claude Code** — the skill and slash command are linked into `~/.claude/`.
+- **Docker** - OrbStack, Docker Desktop, Colima, or Docker Engine on Linux. The
+  image is built for the host's native architecture, amd64 or arm64, with no
+  emulation.
+- **An agent harness** - Claude Code or OpenCode. `install.sh` links the skills
+  and commands into both; either one can drive the loop.
 - **A VPN profile** from your lab platform (`.ovpn`).
 
 Nothing is installed on the host itself. All offensive tooling, and the VPN
@@ -178,11 +180,13 @@ cd ~/pwnloop
 ./install.sh
 ```
 
-`install.sh` symlinks `skills/pwnloop` into `~/.claude/skills/` and
-`commands/pwnloop.md` into `~/.claude/commands/`, then builds and starts the
-container. Use `./install.sh --no-build` to link only.
+`install.sh` symlinks the skills into `~/.claude/skills/` and
+`~/.config/opencode/skills/`, the commands into `~/.claude/commands/` and
+`~/.config/opencode/commands/`, and the clone itself to `~/pwnloop` so the
+absolute paths in the skills resolve. Then it builds and starts the container.
+Use `./install.sh --no-build` to link only.
 
-**Then trust the directory once — this step is not optional:**
+**Claude Code only: trust the directory once.** This step is not optional there.
 
 ```bash
 cd ~/pwnloop && claude      # accept the trust dialog, then exit
@@ -196,6 +200,9 @@ will see this warning if you skipped it:
 Ignoring N permissions.allow entries from .claude/settings.json:
 this workspace has not been trusted.
 ```
+
+OpenCode needs no trust step. It reads `opencode.jsonc` for permissions, and its
+default policy already allows the loop to run unprompted.
 
 Verify the whole setup:
 
@@ -273,7 +280,7 @@ all kill the connection. Reconnect afterwards:
 Spawn the machine on the platform, then:
 
 ```bash
-cd ~/pwnloop && claude
+cd ~/pwnloop && claude      # or: opencode
 > /pwnloop 10.129.50.240
 ```
 
@@ -347,7 +354,7 @@ So campaign mode adds a second loop above the machine loop, and a state store on
 disk that the agent writes through a CLI instead of by hand.
 
 ```bash
-cd ~/pwnloop && claude
+cd ~/pwnloop && claude      # or: opencode
 > /pwnloop-lab 10.10.110.0/24     # an entry range
 > /pwnloop-lab 10.10.110.5        # or a single entry host
 ```
@@ -533,7 +540,7 @@ rather than pending:
 - **No log or audit tampering.** Cleanup removes the operator's artifacts and
   nothing else — see [Cleanup policy](#cleanup-policy).
 
-Other Claude Code security repositories cover several of these well and at much
+Other agent security repositories cover several of these well and at much
 greater breadth; `pwnloop` is deliberately one workflow done thoroughly rather
 than thirty covered thinly.
 
@@ -560,14 +567,15 @@ it at, and only against targets you are authorized to test.
 
 | symptom | cause | fix |
 |---------|-------|-----|
-| Permission prompt on every command | workspace not trusted | `cd ~/pwnloop && claude`, accept the dialog |
+| Permission prompt on every command | workspace not trusted (Claude Code) | `cd ~/pwnloop && claude`, accept the dialog |
+| OpenCode asks before `./bin/pwnloop` | a global `shell` rule resolves to `ask` | run from `~/pwnloop` so `opencode.jsonc` applies, or add an allow for the wrapper |
 | `tun0: down` after a rebuild | the VPN lives in the container | `pwnloop vpn <file.ovpn>` again |
 | Target unreachable, VPN up | machine not spawned, or expired | re-spawn it on the platform |
 | Web app 302s everything | vhost gating | add the hostname to the container's `/etc/hosts`, then fuzz `Host:` for more |
 | Reverse shell never connects | payload points at the container IP | use the `tun0` address: `pwnloop x "ip -4 addr show tun0"` |
 | `sed -i` fails on `/etc/hosts` | bind-mounted file cannot be renamed | append instead of editing in place |
 | A tool is missing | not in `packages.txt`, or no build for your arch | add it and `pwnloop build`; check `/opt/skipped-packages.txt` |
-| Turn fails mid-engagement with an Opus API "safeguards" / content error | the Opus 5 (1M) API classifiers intermittently misfire on offensive tooling and output, more often on long autonomous runs | it is transient — retry the turn; the target is already pre-authorized, so keep that lab-authorization framing explicit in the ledger and prompt; if it repeats on the same step, resume in a fresh `claude` session so the engagement context reloads, or split the offending command into smaller steps |
+| Turn fails mid-engagement with an Opus API "safeguards" / content error (Claude Code) | the Opus 5 (1M) API classifiers intermittently misfire on offensive tooling and output, more often on long autonomous runs | it is transient - retry the turn; the target is already pre-authorized, so keep that lab-authorization framing explicit in the ledger and prompt; if it repeats on the same step, resume in a fresh `claude` session so the engagement context reloads, or split the offending command into smaller steps |
 
 ## Keeping engagement data out of the repository
 
